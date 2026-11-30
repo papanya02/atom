@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LuCode2, LuDownload, LuPlay, LuSave, LuUpload } from 'react-icons/lu';
+import { LuCode, LuDownload, LuPlay, LuSave, LuUpload } from 'react-icons/lu';
 import { compileSketch, DEFAULT_BLINK_SKETCH, evaluateSketch, serialMessagesBetween } from '../core/firmware';
 import { getDef } from '../core/catalog';
 import * as store from '../core/store';
