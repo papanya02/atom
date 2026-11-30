@@ -13,7 +13,7 @@ The default project is \`ESP32 status panel\`. It includes an ESP32 DevKit, brea
 
 1. Stop the simulation.
 2. In the 3D workspace, add a red LED and connect its anode to the board's 3.3 V rail and cathode to GND (or remove the series resistor from an existing direct-power test).
-3. Press Run. The simple DC model estimates LED current. A direct 3.3 V supply connection can exceed the configured safe-current threshold; the LED is marked as burnt and animated smoke appears above it.
+3. Press Run. A direct 3.3 V connection should still light the LED, but ATOM warns that its estimated current is above the 25 mA safe-use target. A direct 5 V connection can exceed the modeled 50 mA damage threshold; the LED is marked as burnt and animated smoke appears above it.
 4. Insert a suitable series resistor and run again to see the current and brightness change.
 
 ## Supported sketch subset

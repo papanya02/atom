@@ -157,13 +157,13 @@ export function simulateCircuit(
       if (current < 0.0005) continue;
       totalCurrent = Math.max(totalCurrent, current);
       maxBrightness = Math.max(maxBrightness, Math.min(1, current / 0.02));
-      if (current > 0.032) {
+      if (current > 0.05) {
         burnt[c.id] = c.label + ' overheated: ' + (current * 1000).toFixed(0) + ' mA. Disconnect power and add a series resistor.';
       } else {
         (lit[c.id] ??= []).push(channel);
       }
       if (current > 0.025) warnings.push({
-        level: current > 0.032 ? 'error' : 'warning',
+        level: current > 0.05 ? 'error' : 'warning',
         component: c.id,
         message: c.label + ' draws about ' + (current * 1000).toFixed(0) + ' mA. The LED is over its 25 mA safe-use target; add a series resistor.',
       });
