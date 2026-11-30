@@ -2,13 +2,15 @@
 import type { CameraState, ComponentInstance, Endpoint, Project, Vec3 } from '../core/types';
 import { getDef, LED_COLORS } from '../core/catalog';
 import { endpointWorld, isBreadboard, nearestHole, norm, pinWorld, rotateVec, settle, toLocal, toWorld, transformComponent } from '../core/geometry';
-import { connectivity, simulate, type Connectivity, type SimResult } from '../core/nets';
+import { connectivity, type Connectivity } from '../core/nets';
+import { simulateCircuit, type CircuitResult } from '../core/physics';
 import * as store from '../core/store';
 import { BB_HEIGHT } from '../core/breadboard';
 import { basis, fit, matrices, MAX_PITCH, MIN_PITCH, project as toScreen, ray, VIEWS, FOV } from './camera';
 import { add, cross, dot, len, lerp, normalize, scale, sub, type Mat4 } from './math';
 import { Renderer, type DrawItem, type Marker, IDENTITY } from './renderer';
 import { hexRgb } from './mesh';
+import { smokeModel } from './effects';
 import { modelFor } from './models';
 import { axisParam, bounds, modelMatrix, MOVE_GIZMO, pickComponent, rayPlane, ROTATE_GIZMO, segmentDistance, wireBetween, wireMesh, type Handle } from './scene';
 
@@ -47,7 +49,7 @@ export class Viewport {
   private projectId = '';
   private conn: Connectivity | null = null;
   private connFor: Project | null = null;
-  private sim: SimResult = { lit: {}, warnings: [] };
+  private sim: CircuitResult = { lit: {}, warnings: [], burnt: {}, currents: {}, brightness: {} };
   private cleanups: (() => void)[] = [];
   private quality: Quality = 'auto';
   private slow = 0;
@@ -566,7 +568,7 @@ export class Viewport {
     const { viewProj, eye } = matrices(this.camera, this.size.w / this.size.h);
     this.viewProj = viewProj;
     if (this.connFor !== project) { this.conn = connectivity(project); this.connFor = project; }
-    this.sim = s.running ? simulate(project, { gpio: s.gpio, pressed: s.pressed }, this.conn!) : { lit: {}, warnings: [] };
+    this.sim = s.running ? simulateCircuit(project, { gpio: s.gpio, pressed: s.pressed }, this.conn!) : { lit: {}, warnings: [], burnt: {}, currents: {}, brightness: {} };
 
     const items: DrawItem[] = [];
     for (const c of project.components) {
@@ -574,10 +576,14 @@ export class Viewport {
       let lit: DrawItem['lit'];
       const channels = this.sim.lit[c.id];
       if (channels) {
+        const brightness = Math.max(0.04, Math.min(1, this.sim.brightness[c.id] ?? 1));
         if (c.type === 'led-rgb') {
-          const rgb: Vec3 = [channels.includes('R') ? 1 : 0.02, channels.includes('G') ? 0.85 : 0.02, channels.includes('B') ? 1 : 0.02];
+          const rgb: Vec3 = [channels.includes('R') ? brightness : 0.02, channels.includes('G') ? brightness * 0.85 : 0.02, channels.includes('B') ? brightness : 0.02];
           lit = [{ channel: 'on', color: rgb }];
-        } else lit = [{ channel: 'on', color: c.type === 'buzzer' ? hexRgb('#48d5d0') : hexRgb(LED_COLORS[c.type.slice(4)]) }];
+        } else {
+          const base = c.type === 'buzzer' ? hexRgb('#48d5d0') : hexRgb(LED_COLORS[c.type.slice(4)]);
+          lit = [{ channel: 'on', color: [base[0] * brightness, base[1] * brightness, base[2] * brightness] as Vec3 }];
+        }
       }
       if (s.running && s.pressed.includes(c.id)) lit = [{ channel: 'press', color: hexRgb('#8b75f6') }];
       items.push({
@@ -585,6 +591,18 @@ export class Viewport {
         ghost: s.preview?.touched.includes(c.id),
         outline: s.selection?.id === c.id || s.preview?.touched.includes(c.id) ? 'selected' : this.hover === c.id && !s.preview ? 'hover' : undefined,
       });
+      if (this.sim.burnt[c.id]) {
+        const time = performance.now();
+        const rise = (time % 2400) / 2400 * 8;
+        const drift = Math.sin(time / 430 + c.position[0]) * 1.8;
+        items.push({
+          key: 'smoke-' + c.id,
+          mesh: smokeModel(),
+          model: modelMatrix([c.position[0] + drift, c.position[1] + getDef(c.type)!.size.h + 1 + rise, c.position[2] + Math.cos(time / 610) * 1.2], [0, 0, 0], 2.1 + rise * 0.08),
+          ghost: true,
+          castShadow: false,
+        });
+      }
     }
     project.wires.forEach((w, i) => {
       const m = wireMesh(project, w, i);
@@ -634,6 +652,7 @@ export class Viewport {
     const radius = Math.max(50, len(sub(b.max, b.min)) / 2 + 12);
     this.renderer.render({ viewProj, eye, items, overlay, markers, grid: s.grid, shadows: this.quality !== 'low', focus, radius });
     this.placeLabels(project, selected);
+    if (Object.keys(this.sim.burnt).length) this.invalidate();
   }
 
   private placeLabels(project: Project, selected?: ComponentInstance) {

@@ -11,6 +11,7 @@ import { Viewport, type Quality } from '../engine/viewport';
 import { addFromLibrary, DRAG_TYPE, Explorer, Library } from './Library';
 import { Inspector } from './Inspector';
 import { BottomPanel, RunControls } from './Console';
+import { FirmwareRunner } from './FirmwarePanel';
 import { AIPanel } from './AIPanel';
 import { exportCurrent, importFile, Projects, Settings } from './Dialogs';
 import { CommitInput, IconButton, Logo, useMedia, useStore, viewportRef } from './common';
@@ -38,7 +39,7 @@ function toggleRun() {
   const s = store.getState();
   ai.cancelPreview();
   if (s.running) { store.set({ running: false, pressed: [], gpio: {} }); store.log('Preview stopped.'); }
-  else { store.set({ running: true, selection: null, wireStart: null, pressed: [], gpio: {} }); store.log('Preview running. Toggle GPIO pins and press buttons.'); }
+  else { store.set({ running: true, selection: null, wireStart: null, pressed: [], gpio: {} }); store.log('Simulation running. Saved firmware controls connected GPIO pins; wired power rails work without code.'); }
 }
 
 function useShortcuts(blocked: boolean) {
@@ -153,7 +154,7 @@ function Resizer({ side, width, setWidth }: { side: 'left' | 'right'; width: num
   );
 }
 
-type Sheet = null | 'library' | 'project' | 'inspect' | 'ai' | 'run' | 'more';
+type Sheet = null | 'library' | 'project' | 'inspect' | 'ai' | 'run' | 'code' | 'more';
 
 export function App() {
   const s = useStore();
@@ -213,6 +214,7 @@ export function App() {
     <div className={`app ${mobile ? 'mobile' : 'desktop'}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={(e) => { const f = e.dataTransfer.files?.[0]; if (f) { e.preventDefault(); void importFile(f).catch((err) => { store.log(err.message, 'error'); setBottomOpen(true); }); } }}>
+      <FirmwareRunner />
       <header className="topbar">
         <button className="brand" onClick={() => setDialog('projects')} title="Projects" aria-label="Projects"><Logo /><b>ATOM</b>{!mobile && <LuFolderOpen />}</button>
         {name}
@@ -299,7 +301,7 @@ export function App() {
                       <button className={sheet === 'library' ? 'on' : ''} onClick={() => setSheet('library')}>Library</button>
                       <button className={sheet === 'project' ? 'on' : ''} onClick={() => setSheet('project')}>In project</button>
                     </div>
-                  ) : <h2>{{ inspect: 'Inspector', run: 'Run preview', more: 'More', library: '', project: '', ai: '' }[sheet]}</h2>}
+                  ) : <h2>{{ inspect: 'Inspector', run: 'Run preview', code: 'Firmware editor', more: 'More', library: '', project: '', ai: '' }[sheet]}</h2>}
                   <IconButton icon={<LuX />} label="Close panel" onClick={() => setSheet(null)} />
                 </header>
               )}
@@ -309,10 +311,12 @@ export function App() {
                 {sheet === 'inspect' && <Inspector onNavigate={() => setSheet(null)} />}
                 {sheet === 'ai' && <AIPanel onClose={() => setSheet(null)} onSettings={openSettings} onReveal={() => setSheet(null)} />}
                 {sheet === 'run' && (s.running ? <RunControls /> : <p className="muted pad">The preview is stopped.</p>)}
+                {sheet === 'code' && <FirmwarePanel />}
                 {sheet === 'more' && (
                   <div className="more-list">
                     <button onClick={() => { setSheet(null); setDialog('projects'); }}><LuFolderOpen />Projects</button>
                     <button onClick={() => setSheet('inspect')}><LuInfo />Inspector and checks</button>
+                    <button onClick={() => setSheet('code')}><span className="mono">&lt;/&gt;</span>Firmware editor</button>
                     <button onClick={() => { exportCurrent(); setSheet(null); }}><LuDownload />Export .atom file</button>
                     <button onClick={() => { store.setTool('inspect'); setSheet(null); }}><LuInfo />Inspect pins</button>
                     <button onClick={() => store.set({ grid: !s.grid })}><LuGrid3X3 />Grid: {s.grid ? 'on' : 'off'}</button>

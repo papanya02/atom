@@ -27,6 +27,7 @@ export const projectSchema = z.object({
     props: z.record(z.union([z.string().max(200), num])),
   }).strict()).max(500),
   wires: z.array(z.object({ id, from: endpoint, to: endpoint, color: colorSchema }).strict()).max(2000),
+  programs: z.record(z.string().max(80000)).optional(),
   camera: z.object({ target: vec, yaw: num, pitch: num, distance: num }).optional(),
 });
 
@@ -71,7 +72,7 @@ export function parseProject(raw: unknown): Project {
 
 export function emptyProject(name = 'Untitled project'): Project {
   const now = new Date().toISOString();
-  return { format: 'atom-project', version: 1, id: uid('p_'), name, createdAt: now, updatedAt: now, components: [], wires: [] };
+  return { format: 'atom-project', version: 1, id: uid('p_'), name, createdAt: now, updatedAt: now, components: [], wires: [], programs: {} };
 }
 
 export function nextLabel(project: Project, type: string): string {

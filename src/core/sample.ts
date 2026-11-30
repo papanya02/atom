@@ -2,6 +2,7 @@ import type { Project, Vec3 } from './types';
 import { getDef } from './catalog';
 import { createComponent, createWire, emptyProject } from './project';
 import { BB_HEIGHT, colX, railColumns, ROW_Z } from './breadboard';
+import { DEFAULT_BLINK_SKETCH } from './firmware';
 
 const COLS = 63;
 
@@ -51,5 +52,6 @@ export function sampleProject(): Project {
   wire('bb1', 'a48', 'bb1', rail('bp', 51), '#e5484d');
   wire('bb1', 'a49', 'bb1', 'a16', '#3b82f6');
   wire('bb1', 'a50', 'bb1', 'a13', '#8b75f6');
+  p.programs = { esp: DEFAULT_BLINK_SKETCH };
   return p;
 }

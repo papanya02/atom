@@ -92,6 +92,8 @@ export interface Project {
   updatedAt: string;
   components: ComponentInstance[];
   wires: Wire[];
+  /** Optional Arduino sketches, keyed by development-board component id. */
+  programs?: Record<string, string>;
   camera?: CameraState;
 }
 

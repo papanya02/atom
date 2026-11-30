@@ -16,9 +16,11 @@ Open Settings, paste a key from https://aistudio.google.com/apikey, choose a mod
 ## Status and honest limits
 - Written without network access to npm, so Three.js / R3F / Drei / `@google/genai` were NOT used. The 3D engine is custom WebGL2 (`src/engine`); the server calls the Gemini REST API directly (`server/gemini.mjs`, easy to swap for the SDK).
 - The Gemini integration has not been tested against the live API (no key available). The model list is fetched from the API; the default model id is a guess you can change in Settings.
-- Models are original procedural geometry with approximate dimensions. designElectronics, Wokwi Elements and KiCad 3D models were not imported, so no third-party code or assets are bundled. Verify pin positions against real boards before relying on them.
-- "Run" is a connectivity preview (lights LEDs through resistors when you toggle GPIO). It is not a circuit or firmware simulation, and the checks are basic rules only.
+- The 3D engine and component models are ATOM's own WebGL2 implementation. The open-source `designElectronics` project (MIT) was used as a feature reference for the simulator, Arduino sketch workflow, serial monitor and fault feedback; its C++ source and visual assets are not bundled. See `THIRD_PARTY_NOTICES.md`.
+- Run now evaluates an embedded Arduino sketch subset on each development board, drives connected GPIOs, and performs a simplified DC network estimate for LEDs. LED current and brightness respond to series resistance; direct rail overloads can mark an LED as burnt and render animated smoke. Basic checks also flag shorts, supply conflicts and unsafe 5 V connections to 3.3 V inputs.
+- The sketch interpreter is intentionally limited, not a full C++/Arduino toolchain: straight-line `setup()` and `loop()` statements, `pinMode`, `digitalWrite`, binary `analogWrite`, `delay`, `delayMicroseconds`, `tone`/`noTone` and Serial print calls are supported. `if`, `for`, `while`, third-party libraries, analog sensor models, SPICE/transient analysis and uploading to physical hardware are not implemented. `analogWrite` is shown as on/off, not PWM duty-cycle.
+- Electrical values are educational approximations, not a SPICE solver or a substitute for checking datasheets and current limits. Verify board pinouts against the exact physical revision before connecting real hardware.
 - Fonts: Instrument Sans and Geist Mono (SIL OFL, in `public/fonts`). Geist Sans is used automatically if installed.
-- Not done: automated test suite, hole-level wire routing UI beyond clicking holes as pins, real-device touch testing.
+- Automated browser/build tests and real-device touch testing have not yet been run in this branch.
 
 Layout: `src/core` (model, nets, actions, store), `src/engine` (renderer, models, camera, input), `src/ui`, `src/ai`, `server/`.
