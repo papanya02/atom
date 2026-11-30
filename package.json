@@ -1,0 +1,17 @@
+{
+  "name": "atom-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "3D electronics prototyping environment with Gemini assistant",
+  "engines": { "node": ">=20.3" },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "start": "node server/index.mjs",
+    "start:lan": "node server/index.mjs --lan",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": { "react": "^19.2.0", "react-dom": "^19.2.0", "react-icons": "^5.5.0", "zod": "^3.25.0" },
+  "devDependencies": { "esbuild": "^0.25.0", "typescript": "^5.9.0", "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "sharp": "^0.34.0" }
+}
