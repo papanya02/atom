@@ -21,6 +21,6 @@ Open Settings, paste a key from https://aistudio.google.com/apikey, choose a mod
 - The sketch interpreter is intentionally limited, not a full C++/Arduino toolchain: straight-line `setup()` and `loop()` statements, `pinMode`, `digitalWrite`, binary `analogWrite`, `delay`, `delayMicroseconds`, `tone`/`noTone` and Serial print calls are supported. `if`, `for`, `while`, third-party libraries, analog sensor models, SPICE/transient analysis and uploading to physical hardware are not implemented. `analogWrite` is shown as on/off, not PWM duty-cycle.
 - Electrical values are educational approximations, not a SPICE solver or a substitute for checking datasheets and current limits. Verify board pinouts against the exact physical revision before connecting real hardware.
 - Fonts: Instrument Sans and Geist Mono (SIL OFL, in `public/fonts`). Geist Sans is used automatically if installed.
-- Automated browser/build tests and real-device touch testing have not yet been run in this branch.
+- GitHub Actions runs `npm run typecheck`, `npm run test:simulator` and `npm run build` on this branch. Automated browser interaction tests and real-device touch testing have not yet been run.
 
 Layout: `src/core` (model, nets, actions, store), `src/engine` (renderer, models, camera, input), `src/ui`, `src/ai`, `server/`.
