@@ -11,7 +11,7 @@ import { Viewport, type Quality } from '../engine/viewport';
 import { addFromLibrary, DRAG_TYPE, Explorer, Library } from './Library';
 import { Inspector } from './Inspector';
 import { BottomPanel, RunControls } from './Console';
-import { FirmwareRunner } from './FirmwarePanel';
+import { FirmwarePanel, FirmwareRunner } from './FirmwarePanel';
 import { AIPanel } from './AIPanel';
 import { exportCurrent, importFile, Projects, Settings } from './Dialogs';
 import { CommitInput, IconButton, Logo, useMedia, useStore, viewportRef } from './common';
