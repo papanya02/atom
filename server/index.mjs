@@ -152,7 +152,9 @@ async function files(req, res, path) {
   try {
     if (!(await stat(file)).isFile()) throw new Error('not a file');
     const body = await readFile(file);
-    res.writeHead(200, { ...SECURITY, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+    // The sketch runner needs eval to run user code. It is isolated: no network, no DOM, own origin-less context.
+    const csp = path === '/sketch-worker.js' ? { 'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'" } : {};
+    res.writeHead(200, { ...SECURITY, ...csp, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
     res.writeHead(404, { ...SECURITY, 'content-type': 'text/plain' });

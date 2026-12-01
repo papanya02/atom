@@ -111,91 +111,8 @@ export function unusedPins(project: Project, conn = connectivity(project)) {
     });
 }
 
-/* ───────────── Preview simulation (connectivity only, not SPICE) ───────────── */
-
-export interface SimInput {
-  /** pin keys of GPIO pins driven by the user. true = HIGH, false = LOW. */
-  gpio: Record<string, boolean>;
-  pressed: string[];
-}
-
-export interface SimResult {
-  /** component id → lit channels ('on' for single LEDs and buzzers, R/G/B for RGB). */
-  lit: Record<string, string[]>;
-  warnings: Issue[];
-}
-
-type Edge = { a: string; b: string; ohms: number };
-
-export function simulate(project: Project, input: SimInput, conn = connectivity(project)): SimResult {
-  const node = (c: ComponentInstance, pin: string) => conn.netOf.get(`${c.id}:${pin}`) ?? `${c.id}:${pin}`;
-  const edges: Edge[] = [];
-  const sources: { node: string; volts: number }[] = [];
-  const sinks: string[] = [];
-
-  for (const c of project.components) {
-    const def = getDef(c.type)!;
-    for (const p of def.pins) {
-      const v = supplyVolts(c, p);
-      if (v) sources.push({ node: node(c, p.id), volts: v });
-      if (p.kind === 'ground' && (def.isBoard || c.type === 'power-module')) sinks.push(node(c, p.id));
-      if (def.isBoard && (p.kind === 'gpio' || p.kind === 'analog')) {
-        const level = input.gpio[`${c.id}:${p.id}`];
-        if (level === true) sources.push({ node: node(c, p.id), volts: def.logic! });
-        if (level === false) sinks.push(node(c, p.id));
-      }
-    }
-    if (c.type.startsWith('resistor-')) edges.push({ a: node(c, '1'), b: node(c, '2'), ohms: Number(c.props.resistance) });
-    if (c.type === 'potentiometer') {
-      const r = Number(c.props.resistance);
-      const t = Number(c.props.position) / 100;
-      edges.push({ a: node(c, '1'), b: node(c, 'W'), ohms: r * t }, { a: node(c, 'W'), b: node(c, '3'), ohms: r * (1 - t) });
-    }
-    if (c.type === 'button' && input.pressed.includes(c.id)) edges.push({ a: node(c, 'A1'), b: node(c, 'B1'), ohms: 0 });
-  }
-
-  /** Lowest series resistance from `start` to any goal node. */
-  const reach = (start: string, goals: Set<string>): number => {
-    const dist = new Map<string, number>([[start, 0]]);
-    const todo = [start];
-    let best = Infinity;
-    while (todo.length) {
-      const n = todo.pop()!;
-      const d = dist.get(n)!;
-      if (goals.has(n)) { best = Math.min(best, d); continue; }
-      for (const e of edges) {
-        const m = e.a === n ? e.b : e.b === n ? e.a : null;
-        if (m !== null && d + e.ohms < (dist.get(m) ?? Infinity)) { dist.set(m, d + e.ohms); todo.push(m); }
-      }
-    }
-    return best;
-  };
-
-  const sourceSet = new Set(sources.map((s) => s.node));
-  const sinkSet = new Set(sinks);
-  const lit: SimResult['lit'] = {};
-  const warnings: Issue[] = [];
-
-  for (const c of project.components) {
-    const channels: [string, string, string][] =
-      c.type === 'led-rgb' ? [['R', 'R', 'K'], ['G', 'G', 'K'], ['B', 'B', 'K']]
-        : c.type.startsWith('led-') ? [['on', 'A', 'K']]
-          : c.type === 'buzzer' ? [['on', 'P', 'N']] : [];
-    for (const [channel, plus, minus] of channels) {
-      const up = reach(node(c, plus), sourceSet);
-      const down = reach(node(c, minus), sinkSet);
-      if (!isFinite(up) || !isFinite(down) || node(c, plus) === node(c, minus)) continue;
-      (lit[c.id] ??= []).push(channel);
-      if (c.type !== 'buzzer' && up + down < 50) {
-        warnings.push({ level: 'warning', component: c.id, message: `${c.label} is driven without a series resistor. A real LED could be damaged.` });
-      }
-    }
-  }
-  return { lit, warnings };
-}
-
 /** Basic rule checks. Passing them does not prove a circuit is correct. */
-export function checkCircuit(project: Project, conn = connectivity(project)): Issue[] {
+export function checkStatic(project: Project, conn = connectivity(project)): Issue[] {
   const issues: Issue[] = conn.conflicts.map((message) => ({ level: 'warning' as const, message }));
   for (const net of conn.nets) {
     const supplies = net.members.map((m) => ({ m, v: supplyVolts(m.component, m.pin) })).filter((s) => s.v);
@@ -215,13 +132,6 @@ export function checkCircuit(project: Project, conn = connectivity(project)): Is
     const a = conn.netOf.get(`${c.id}:${c.type === 'led-rgb' ? 'R' : 'A'}`);
     if (a && a === conn.netOf.get(`${c.id}:K`)) issues.push({ level: 'warning', component: c.id, message: `${c.label} has both leads on the same net.` });
   }
-  // Drive every GPIO high to find LEDs that lack current limiting.
-  const gpio: Record<string, boolean> = {};
-  for (const c of project.components) {
-    const d = getDef(c.type)!;
-    if (d.isBoard) for (const p of d.pins) if (p.kind === 'gpio') gpio[`${c.id}:${p.id}`] = true;
-  }
-  issues.push(...simulate(project, { gpio, pressed: project.components.filter((c) => c.type === 'button').map((c) => c.id) }, conn).warnings);
   return issues;
 }
 

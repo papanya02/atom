@@ -93,6 +93,8 @@ export interface Project {
   components: ComponentInstance[];
   wires: Wire[];
   camera?: CameraState;
+  /** Sketch that runs on the first board in Run mode. */
+  code?: string;
 }
 
 export type Tool = 'select' | 'move' | 'rotate' | 'wire' | 'inspect';

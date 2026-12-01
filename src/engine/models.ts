@@ -172,8 +172,8 @@ function pico(b: Builder) {
   boardSilk(b, 'pico-silk', 21, 51, Y + 0.08, [...labels, ['Pico', 0, 19.5, 2.2], ['BOOTSEL', -2.6, -10.6, 0.8], ['DEBUG', 0, 21, 0.8]]);
 }
 
-function ledModel(b: Builder, color: string, rgb = false) {
-  const hex = rgb ? '#cfd6e0' : LED_COLORS[color];
+function ledModel(b: Builder, color: string, rgb = false, burnt = false) {
+  const hex = burnt ? '#2b211c' : rgb ? '#cfd6e0' : LED_COLORS[color];
   const xs = rgb ? [-1.5, -0.5, 0.5, 1.5].map((i) => i * PITCH) : [-PITCH / 2, PITCH / 2];
   for (const x of xs) lead(b, [[x, -4.5, 0], [x, 0.8, 0], [x * (rgb ? 0.35 : 0.8), 2.2, 0], [x * (rgb ? 0.35 : 0.8), 3.4, 0]]);
   b.glowing('on', hex, [0, 8, 0], () => {
@@ -183,20 +183,20 @@ function ledModel(b: Builder, color: string, rgb = false) {
 }
 
 const BANDS = ['#141414', '#7a4420', '#d22f27', '#f08020', '#f1d12b', '#2f9e44', '#2563eb', '#8b3fd1', '#8a8f98', '#f4f4f4'];
-function resistorModel(b: Builder, ohms: number) {
+function resistorModel(b: Builder, ohms: number, burnt = false) {
   for (const s of [-1, 1]) lead(b, [[s * 5.08, -4.5, 0], [s * 5.08, 1.6, 0], [s * 4.85, 2.25, 0], [s * 4.2, 2.45, 0], [s * 2.9, 2.45, 0]], 0.28);
   const digits = String(Math.round(ohms));
   const bands = [BANDS[+digits[0]], BANDS[+(digits[1] ?? 0)], BANDS[Math.max(0, digits.length - 2)], '#c9a227'];
   const profile: [number, number][] = [[0, -3.35], [0.9, -3.3], [1.28, -2.95], [1.28, -2.15], [1.03, -1.85]];
   const colors: string[] = ['', '', '', ''];
-  const body = '#d8b98a';
+  const body = burnt ? '#1c1713' : '#d8b98a';
   const bandAt: [number, number][] = [[-1.6, -1.05], [-0.55, 0], [0.5, 1.05], [1.55, 2.0]];
   bandAt.forEach(([a, c], i) => { profile.push([1.03, a], [1.04, a], [1.04, c], [1.03, c]); colors.push(body, body, bands[i], body); });
   profile.push([1.03, 2.05], [1.28, 2.2], [1.28, 2.95], [0.9, 3.3], [0, 3.35]);
   // Segment i spans profile[i]→profile[i+1]; band segments start at the repeated radius.
   const band = new Map<number, string>();
   bandAt.forEach((_, i) => band.set(5 + i * 4 + 1, bands[i]));
-  b.lathe([0, 2.45, 0], profile, (i) => ({ color: band.get(i) ?? body, rough: band.has(i) && i === 5 + 12 + 1 ? 0.3 : 0.45, metal: band.get(i) === '#c9a227' ? 0.8 : 0 }), 20, 'x');
+  b.lathe([0, 2.45, 0], profile, (i) => ({ color: burnt ? '#2a221c' : band.get(i) ?? body, rough: band.has(i) && i === 5 + 12 + 1 ? 0.3 : 0.45, metal: band.get(i) === '#c9a227' ? 0.8 : 0 }), 20, 'x');
 }
 
 function capacitor(b: Builder) {
@@ -223,8 +223,9 @@ function pot(b: Builder, pos: number) {
   b.tube([[0, 11.15, 0], [Math.cos(a) * 3, 11.15, Math.sin(a) * 3]], 0.42, { color: '#2b2f36', rough: 0.5 });
 }
 
-function screenText(text: string, color: string, bg: string, lcd: boolean): DrawText {
+function screenText(text: string, color: string, bg: string, lcd: boolean, on = true): DrawText {
   return (ctx, w, h) => {
+    if (!on) { ctx.fillStyle = lcd ? '#10141c' : '#020307'; ctx.fillRect(0, 0, w, h); return; }
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
     ctx.textBaseline = 'middle'; ctx.fillStyle = color;
     if (lcd) {
@@ -260,27 +261,27 @@ function headerStrip(b: Builder, xs: number[], z: number, top: number) {
 }
 const fourX = [-1.5, -0.5, 0.5, 1.5].map((i) => i * PITCH);
 
-function oled(b: Builder, text: string) {
+function oled(b: Builder, text: string, on = true) {
   headerStrip(b, fourX, 0, 6.2);
   b.slab(0, 3.9, -12.4, 27.3, 1.2, 27.8, 1.2, { color: '#102a63', rough: 0.4 });
   for (const x of [-11.4, 11.4]) for (const z of [-23.9, -0.8]) mountHole(b, x, z, 5.1, 1.1);
   for (const x of fourX) b.cylinder(x, 5.1, 0, 0.85, 0.25, GOLD, 12);
   b.slab(0, 5.1, -13.2, 26.8, 1.5, 19.3, 0.5, { color: '#0a0b10', rough: 0.12 });
   b.box(0, 5.1, -2.9, 12, 0.4, 2.2, { color: '#7a4a14', rough: 0.4 });
-  b.decal(`oled:${text}`, 0, 6.65, -14, 23, 12.2, screenText(text, '#7df3ee', '#020307', false), true);
+  b.decal(`oled:${on}:${text}`, 0, 6.65, -14, 23, 12.2, screenText(text, '#7df3ee', '#020307', false, on), true);
   boardSilk2(b, 'oled-silk', 0, -1.9, 27, 1.7, 5.16, fourX.map((x, i) => [['GND', 'VCC', 'SCL', 'SDA'][i], x, -1.9, 0.95] as Label));
 }
 function boardSilk2(b: Builder, key: string, cx: number, cz: number, w: number, d: number, y: number, labels: Label[]) {
   b.decal(key, cx, y, cz, w, d, silk(cx, cz, labels, '#e8eefc', undefined, w));
 }
 
-function lcd(b: Builder, text: string) {
+function lcd(b: Builder, text: string, on = true) {
   b.slab(0, 0, 0, 80, 1.6, 36, 1, { color: '#0e6b3a', rough: 0.45 });
   for (const x of [-37, 37]) for (const z of [-15, 15]) mountHole(b, x, z, 1.6, 1.6);
   for (const z of fourX) { post(b, -37.5, z, 1.6, 4); b.cylinder(-37.5, 1.6, z, 0.95, 0.2, GOLD, 12); }
   b.slab(2, 1.6, 0, 70, 7.5, 25.5, 0.8, { color: '#17181c', rough: 0.35, metal: 0.4 });
   b.box(2, 9.1, 0, 65, 0.1, 17.5, { color: '#0b2a8a', rough: 0.2 });
-  b.decal(`lcd:${text}`, 2, 9.25, 0, 63, 15.5, screenText(text, '#eaf4ff', '#1646c8', true), true);
+  b.decal(`lcd:${on}:${text}`, 2, 9.25, 0, 63, 15.5, screenText(text, '#eaf4ff', '#1646c8', true, on), true);
   b.decal('lcd-silk', 0, 1.66, 15.7, 74, 3.4, silk(0, 15.7, [['LCD1602  I2C  ·  GND VCC SDA SCL', 0, 15.7, 1.5]], '#e8f4ee', undefined, 74));
 }
 
@@ -395,14 +396,14 @@ export function buildModel(type: string, props: Record<string, string | number>)
   if (type === 'arduino-uno') arduino(b);
   else if (type === 'esp32-devkit') esp32(b);
   else if (type === 'pi-pico') pico(b);
-  else if (type === 'led-rgb') ledModel(b, 'white', true);
-  else if (type.startsWith('led-')) ledModel(b, type.slice(4));
-  else if (type.startsWith('resistor-')) resistorModel(b, Number(props.resistance));
+  else if (type === 'led-rgb') ledModel(b, 'white', true, !!props.burnt);
+  else if (type.startsWith('led-')) ledModel(b, type.slice(4), false, !!props.burnt);
+  else if (type.startsWith('resistor-')) resistorModel(b, Number(props.resistance), !!props.burnt);
   else if (type === 'capacitor') capacitor(b);
   else if (type === 'button') button(b);
   else if (type === 'potentiometer') pot(b, Number(props.position));
-  else if (type === 'oled-096') oled(b, String(props.text));
-  else if (type === 'lcd-1602') lcd(b, String(props.text));
+  else if (type === 'oled-096') oled(b, String(props.text), props.on !== 0);
+  else if (type === 'lcd-1602') lcd(b, String(props.text), props.on !== 0);
   else if (type === 'dht22') dht(b);
   else if (type === 'hc-sr04') sonar(b);
   else if (type === 'sg90') servo(b, Number(props.angle));

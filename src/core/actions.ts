@@ -6,7 +6,8 @@ import { CATALOG, getDef } from './catalog';
 import { BB_HEIGHT, PITCH } from './breadboard';
 import { cleanProps, createComponent, createWire, removeComponent } from './project';
 import { endpointWorld, isBreadboard, norm, pinWorld, round, transformComponent } from './geometry';
-import { checkCircuit, connectivity, type Issue } from './nets';
+import { connectivity, type Issue } from './nets';
+import { checkCircuit } from './electrical';
 
 const ref = z.string().min(1).max(64);
 const coord = z.number().finite().min(-1000).max(1000);

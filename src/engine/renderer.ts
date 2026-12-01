@@ -10,13 +10,13 @@ export interface DrawItem {
   ghost?: boolean;
   outline?: 'selected' | 'hover';
   /** channel → lit colour */
-  lit?: { channel: string; color: Vec3 }[];
+  lit?: { channel: string; color: Vec3; level?: number }[];
   castShadow?: boolean;
   /** Skip the buffer cache (geometry that changes while dragging). */
   dynamic?: boolean;
 }
 
-export interface Marker { position: Vec3; color: string; size: number; ring?: boolean }
+export interface Marker { position: Vec3; color: string; size: number; ring?: boolean; /** soft smoke puff with this opacity */ smoke?: number }
 
 export interface Frame {
   viewProj: Mat4;
@@ -25,6 +25,8 @@ export interface Frame {
   /** Drawn last, on top of everything, unlit (transform gizmo). */
   overlay: { mesh: Mesh; model: Mat4; highlight: number }[];
   markers: Marker[];
+  /** additive glows (fire, hot parts) */
+  glows?: Marker[];
   grid: boolean;
   shadows: boolean;
   focus: Vec3;
@@ -177,6 +179,7 @@ const POINT_FS = `#version 300 es
 precision highp float; in vec3 vColor; in float vRing; out vec4 outColor;
 void main(){
   float r = length(gl_PointCoord-0.5)*2.0; if (r > 1.0) discard;
+  if (vRing > 2.9) { outColor = vec4(vColor, (vRing-3.0) * pow(1.0-r, 1.35)); return; }
   if (vRing > 1.5) { outColor = vec4(vColor, pow(1.0-r,2.0)*0.85); return; }
   float a = smoothstep(1.0,0.82,r);
   if (vRing > 0.5) a *= max(smoothstep(0.5,0.64,r), 1.0-smoothstep(0.2,0.32,r));
@@ -401,13 +404,13 @@ export class Renderer {
       gl.drawArrays(gl.TRIANGLES, 0, item.mesh.solid);
       for (const part of item.mesh.glow) {
         const lit = item.lit?.find((l) => l.channel === part.channel);
-        gl.uniform1f(u('uGlowMix'), lit ? 0.78 : 0);
+        gl.uniform1f(u('uGlowMix'), lit ? 0.12 + 0.66 * Math.min(1, lit.level ?? 1) : 0);
         if (lit) {
           gl.uniform3fv(u('uGlow'), lit.color);
           const m = item.model, c = part.center;
           const p: Vec3 = [0, 1, 2].map((r) => m[r] * c[0] + m[4 + r] * c[1] + m[8 + r] * c[2] + m[12 + r]) as Vec3;
           const hex = '#' + lit.color.map((v) => Math.round(Math.pow(Math.min(1, v), 1 / 2.2) * 255).toString(16).padStart(2, '0')).join('');
-          glows.push({ position: p, color: hex, size: part.channel === 'press' ? 40 : 96, ring: false });
+          glows.push({ position: p, color: hex, size: part.channel === 'press' ? 40 : 40 + 60 * Math.min(1.5, lit.level ?? 1), ring: false });
         }
         gl.drawArrays(gl.TRIANGLES, part.start, part.count);
       }
@@ -471,7 +474,7 @@ export class Renderer {
       gl.enable(gl.DEPTH_TEST);
     }
 
-    this.points(f.viewProj, glows.map((g) => ({ ...g, ring: undefined })), 2, false);
+    this.points(f.viewProj, [...glows, ...(f.glows ?? [])].map((g) => ({ ...g, ring: undefined })), 2, false);
 
     if (f.overlay.length) {
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -503,7 +506,7 @@ export class Renderer {
     const data = new Float32Array(markers.length * 8);
     markers.forEach((m, i) => {
       const n = parseInt(m.color.slice(1), 16);
-      data.set([...m.position, ((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, m.size, mode ?? (m.ring ? 1 : 0)], i * 8);
+      data.set([...m.position, ((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, m.size, m.smoke !== undefined ? 3 + Math.min(0.99, m.smoke) : mode ?? (m.ring ? 1 : 0)], i * 8);
     });
     const u = this.use('points');
     gl.uniformMatrix4fv(u('uViewProj'), false, viewProj);

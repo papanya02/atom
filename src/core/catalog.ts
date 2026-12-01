@@ -79,7 +79,7 @@ export function formatOhms(v: number) {
   return v >= 1000 ? `${+(v / 1000).toFixed(2)} kΩ` : `${v} Ω`;
 }
 
-const led = (color: 'red' | 'green' | 'blue'): ComponentDef => ({
+const led = (color: 'red' | 'green' | 'blue' | 'yellow'): ComponentDef => ({
   type: `led-${color}`, name: `${color[0].toUpperCase()}${color.slice(1)} LED 5 mm`, category: 'Basic',
   description: `Through-hole ${color} indicator LED. Needs a series resistor.`,
   size: { w: 5.8, d: 5.8, h: 11 }, seats: true, restY: 3.5,
@@ -128,7 +128,7 @@ export const CATALOG: ComponentDef[] = [
     datasheet: 'https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf', keywords: 'rp2040',
   },
 
-  led('red'), led('green'), led('blue'),
+  led('red'), led('green'), led('blue'), led('yellow'),
   {
     type: 'led-rgb', name: 'RGB LED (common cathode)', category: 'Basic', description: 'Three LEDs in one 5 mm package.',
     size: { w: 8, d: 5.8, h: 11 }, seats: true, restY: 3.5,

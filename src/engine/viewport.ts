@@ -2,7 +2,8 @@
 import type { CameraState, ComponentInstance, Endpoint, Project, Vec3 } from '../core/types';
 import { getDef, LED_COLORS } from '../core/catalog';
 import { endpointWorld, isBreadboard, nearestHole, norm, pinWorld, rotateVec, settle, toLocal, toWorld, transformComponent } from '../core/geometry';
-import { connectivity, simulate, type Connectivity, type SimResult } from '../core/nets';
+import { connectivity, type Connectivity } from '../core/nets';
+import { getSim, smokeLevel, subscribeSim } from '../core/runtime';
 import * as store from '../core/store';
 import { BB_HEIGHT } from '../core/breadboard';
 import { basis, fit, matrices, MAX_PITCH, MIN_PITCH, project as toScreen, ray, VIEWS, FOV } from './camera';
@@ -47,7 +48,7 @@ export class Viewport {
   private projectId = '';
   private conn: Connectivity | null = null;
   private connFor: Project | null = null;
-  private sim: SimResult = { lit: {}, warnings: [] };
+  private smoking = false;
   private cleanups: (() => void)[] = [];
   private quality: Quality = 'auto';
   private slow = 0;
@@ -86,7 +87,7 @@ export class Viewport {
 
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(canvas);
-    this.cleanups.push(() => ro.disconnect(), store.subscribe(() => this.stateChanged()), () => { this.tooltip.remove(); this.dimension.remove(); });
+    this.cleanups.push(() => ro.disconnect(), store.subscribe(() => this.stateChanged()), subscribeSim(() => this.invalidate()), () => { this.tooltip.remove(); this.dimension.remove(); });
     void document.fonts?.load('700 20px "Geist Mono"').then(() => { this.renderer.resetTextures(); this.invalidate(); });
     this.resize();
     this.stateChanged();
@@ -492,7 +493,7 @@ export class Viewport {
   private updateHover(x: number, y: number) {
     const s = store.getState();
     const handle = this.pickHandle(x, y, false);
-    const pin = !handle && (s.tool === 'wire' || s.tool === 'inspect') ? this.pickPin(x, y, false) : null;
+    const pin = !handle && (s.tool === 'wire' || s.tool === 'inspect' || s.running) ? this.pickPin(x, y, false) : null;
     const obj = !handle && !pin ? this.pickObject(x, y, false) : null;
     const hover = obj?.id ?? null;
     this.cursorWorld = this.surfacePoint(x, y);
@@ -557,7 +558,7 @@ export class Viewport {
       this.slow = performance.now() - started > 34 ? this.slow + 1 : 0;
       if (this.slow > 20) { this.reduced = true; this.resize(); }
     }
-    if (this.goal) this.invalidate();
+    if (this.goal || this.smoking) this.invalidate();
   }
 
   private draw() {
@@ -566,19 +567,34 @@ export class Viewport {
     const { viewProj, eye } = matrices(this.camera, this.size.w / this.size.h);
     this.viewProj = viewProj;
     if (this.connFor !== project) { this.conn = connectivity(project); this.connFor = project; }
-    this.sim = s.running ? simulate(project, { gpio: s.gpio, pressed: s.pressed }, this.conn!) : { lit: {}, warnings: [] };
+    const sim = getSim();
+    const res = s.running ? sim.result : null;
+    const smokeNow: { c: ComponentInstance; level: number }[] = [];
 
     const items: DrawItem[] = [];
     for (const c of project.components) {
-      const { key, mesh } = modelFor(c.type, c.props);
+      let props = c.props;
       let lit: DrawItem['lit'];
-      const channels = this.sim.lit[c.id];
-      if (channels) {
-        if (c.type === 'led-rgb') {
-          const rgb: Vec3 = [channels.includes('R') ? 1 : 0.02, channels.includes('G') ? 0.85 : 0.02, channels.includes('B') ? 1 : 0.02];
-          lit = [{ channel: 'on', color: rgb }];
-        } else lit = [{ channel: 'on', color: c.type === 'buzzer' ? hexRgb('#48d5d0') : hexRgb(LED_COLORS[c.type.slice(4)]) }];
+      if (s.running && !s.preview) {
+        const burnt = !!sim.damaged[c.id];
+        const level = smokeLevel(c.id, sim);
+        if (level > 0.02) smokeNow.push({ c, level });
+        const bright = res?.brightness[c.id];
+        if (burnt) props = { ...props, burnt: 1 };
+        else if (bright) {
+          if (c.type === 'led-rgb') {
+            const ch = (k: string) => Math.min(1, bright[k] ?? 0);
+            const peak = Math.max(ch('R'), ch('G'), ch('B'));
+            if (peak > 0.02) lit = [{ channel: 'on', color: [0.02 + ch('R'), 0.02 + 0.85 * ch('G'), 0.02 + ch('B')], level: peak }];
+          } else if (bright.on > 0.02) lit = [{ channel: 'on', color: c.type === 'buzzer' ? hexRgb('#48d5d0') : hexRgb(LED_COLORS[c.type.slice(4)]), level: bright.on }];
+        }
+        if (c.type === 'oled-096' || c.type === 'lcd-1602') {
+          const wired = ['SDA', 'SCL'].every((p) => this.conn!.netOf.has(`${c.id}:${p}`));
+          props = { ...props, on: res?.powered[c.id] && !burnt ? 1 : 0, text: wired ? sim.text[c.type === 'lcd-1602' ? 'lcd' : 'oled'] ?? '' : '' };
+        }
+        if (c.type === 'sg90' && sim.servo[c.id] !== undefined && res?.powered[c.id]) props = { ...props, angle: Math.round(sim.servo[c.id] / 3) * 3 };
       }
+      const { key, mesh } = modelFor(c.type, props);
       if (s.running && s.pressed.includes(c.id)) lit = [{ channel: 'press', color: hexRgb('#8b75f6') }];
       items.push({
         key, mesh, model: modelMatrix(c.position, c.rotation), lit,
@@ -615,6 +631,29 @@ export class Viewport {
       if (s.wireStart) mark(s.wireStart, 24, '#a794ff', true);
     }
 
+    const glows: Marker[] = [];
+    this.smoking = smokeNow.length > 0;
+    const t = performance.now() / 1000;
+    const scaleFx = Math.min(2.2, Math.max(0.5, 320 / this.camera.distance)) * (this.size.h / 800 + 0.4);
+    for (const { c, level } of smokeNow) {
+      const base = toWorld(c, [0, getDef(c.type)!.size.h * 0.6, 0]);
+      const young = !sim.damaged[c.id] || sim.time - sim.damaged[c.id].at < 2.5;
+      if (young) {
+        const k = Math.min(1, level * 1.3);
+        glows.push({ position: base, color: `#${[Math.round(255 * k), Math.round(110 * k), Math.round(18 * k)].map((x) => x.toString(16).padStart(2, '0')).join('')}`, size: 80 * scaleFx, ring: false });
+      }
+      const count = Math.round(8 + 26 * level);
+      for (let i = 0; i < count; i++) {
+        const age = (t * (0.45 + 0.2 * level) + i / count) % 1;
+        const r1 = Math.sin(i * 12.9898) * 43758.5453, r2 = Math.sin(i * 78.233) * 12345.678;
+        const ra = r1 - Math.floor(r1) - 0.5, rb = r2 - Math.floor(r2) - 0.5;
+        const rise = age * (30 + 40 * level);
+        const pos: Vec3 = [base[0] + ra * 3 + Math.sin(age * 5 + i) * age * 6, base[1] + 2 + rise, base[2] + rb * 3 + Math.cos(age * 4 + i * 1.7) * age * 6];
+        const tone = age < 0.25 ? '#34363c' : '#8c9099';
+        markers.push({ position: pos, color: tone, size: (14 + age * 52) * (0.7 + level * 0.5) * scaleFx, smoke: Math.min(0.6, level * 0.7) * Math.pow(1 - age, 1.3) * Math.min(1, age * 7) });
+      }
+    }
+
     // Rubber-band wire while connecting.
     if (s.tool === 'wire' && s.wireStart && !s.preview) {
       const a = endpointWorld(project, s.wireStart);
@@ -632,7 +671,7 @@ export class Viewport {
     const focus = scale(add(b.min, b.max), 0.5);
     focus[1] = 0;
     const radius = Math.max(50, len(sub(b.max, b.min)) / 2 + 12);
-    this.renderer.render({ viewProj, eye, items, overlay, markers, grid: s.grid, shadows: this.quality !== 'low', focus, radius });
+    this.renderer.render({ viewProj, eye, items, overlay, markers, glows, grid: s.grid, shadows: this.quality !== 'low', focus, radius });
     this.placeLabels(project, selected);
   }
 
@@ -646,12 +685,13 @@ export class Viewport {
       el.style.transform = `translate(${Math.round(Math.min(this.size.w - 70, Math.max(70, p.x)))}px, ${Math.round(Math.max(30, p.y))}px) translate(-50%, -100%)`;
     };
     const probe = this.hoverPin ?? (s.tool === 'wire' ? s.wireStart : null);
-    const at = probe && !s.running ? endpointWorld(project, probe) : null;
+    const at = probe ? endpointWorld(project, probe) : null;
     if (probe && at) {
       const c = project.components.find((k) => k.id === probe.component)!;
       const p = getDef(c.type)!.pins.find((k) => k.id === probe.pin)!;
       const net = this.conn?.netOf.get(`${c.id}:${p.id}`);
-      place(this.tooltip, add(at, [0, 5, 0]), `${c.label} · ${p.name}${net ? `  ${net}` : ''}`);
+      const volts = s.running ? getSim().result?.volt[`${c.id}:${p.id}`] : undefined;
+      place(this.tooltip, add(at, [0, 5, 0]), `${c.label} · ${p.name}${volts !== undefined ? `  ${volts.toFixed(2)} V` : net ? `  ${net}` : ''}`);
     } else this.tooltip.hidden = true;
     if (selected && !s.preview) {
       const def = getDef(selected.type)!;
