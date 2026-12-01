@@ -33,5 +33,5 @@ Object.defineProperty(window, '__atom', {
 });
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  addEventListener('load', () => { void navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }

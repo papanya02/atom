@@ -15,15 +15,15 @@ const common = {
   bundle: true, outdir: 'dist', target: ['es2022', 'safari16'], minify: !watch, sourcemap: watch, logLevel: 'info',
   define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"' },
 };
-const app = { ...common, entryPoints: { app: 'src/main.tsx', styles: 'src/ui/styles.css' }, format: 'esm', jsx: 'automatic', legalComments: 'linked', external: ['/fonts/*'] };
+const app = { ...common, entryPoints: { app: 'src/main.tsx', styles: 'src/ui/styles.css' }, format: 'esm', jsx: 'automatic', legalComments: 'linked', external: ['./fonts/*'] };
 const worker = { ...common, entryPoints: { 'sketch-worker': 'src/core/sketch-worker.ts' }, format: 'iife' };
 
 async function serviceWorker() {
-  const files = ['/', ...(await readdir('dist', { recursive: true, withFileTypes: true }))
+  const files = ['./', ...(await readdir('dist', { recursive: true, withFileTypes: true }))
     .filter((f) => f.isFile() && f.name !== 'sw.js' && !f.name.endsWith('.map'))
-    .map((f) => `${f.parentPath ?? f.path}/${f.name}`.replace(/^.*?dist/, ''))];
+    .map((f) => `${f.parentPath ?? f.path}/${f.name}`.replace(/^.*?dist\//, './'))];
   const hash = createHash('sha256');
-  for (const f of files.slice(1).sort()) hash.update(await readFile(`dist${f}`));
+  for (const f of files.slice(1).sort()) hash.update(await readFile(`dist/${f}`));
   const template = await readFile('public/sw.js', 'utf8');
   await writeFile('dist/sw.js', template.replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files)));
 }

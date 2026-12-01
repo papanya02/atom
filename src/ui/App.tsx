@@ -290,7 +290,7 @@ export function App() {
           <nav className="dock" aria-label="Tools">
             <button className="icon-btn with-text add-part" onClick={() => setSheet(sheet === 'library' ? null : 'library')}><LuPlus /><span>Add</span></button>
             {toolButtons(['select', 'move', 'rotate', 'wire'])}
-            <IconButton icon={s.running ? <LuSquare /> : <LuPlay />} label={s.running ? 'Stop' : 'Run'} text active={s.running} onClick={() => { toggleRun(); setSheet(s.running ? null : 'run'); }} />
+            <IconButton icon={s.running ? <LuSquare /> : <LuPlay />} label={s.running ? 'Stop' : 'Run'} text active={s.running} onClick={() => { toggleRun(); setSheet(null); }} />
           </nav>
           {sheet && (
             <section className={`sheet ${sheet}`} role="dialog" aria-label={sheet}>
@@ -316,6 +316,7 @@ export function App() {
                   <div className="more-list">
                     <button onClick={() => { setSheet(null); setDialog('projects'); }}><LuFolderOpen />Projects and examples</button>
                     <button onClick={() => setSheet('code')}><LuInfo />Code editor</button>
+                    <button onClick={() => setSheet('run')}><LuInfo />Run panel and serial</button>
                     <button onClick={() => setSheet('inspect')}><LuInfo />Inspector and checks</button>
                     <button onClick={() => { exportCurrent(); setSheet(null); }}><LuDownload />Export .atom file</button>
                     <button onClick={() => { store.setTool('inspect'); setSheet(null); }}><LuInfo />Inspect pins</button>

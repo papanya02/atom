@@ -35,7 +35,7 @@ const set = (patch: Partial<AiState>) => { state = { ...state, ...patch }; liste
 async function request(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(path, { method, signal, credentials: 'same-origin', headers: { 'x-atom-request': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(path.replace(/^\//, ''), { method, signal, credentials: 'same-origin', headers: { 'x-atom-request': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     set({ server: 'offline' });

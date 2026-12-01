@@ -1,7 +1,7 @@
-@font-face { font-family: 'Instrument Sans'; src: url('/fonts/InstrumentSans-Regular.ttf'); font-weight: 400 500; font-display: swap; }
-@font-face { font-family: 'Instrument Sans'; src: url('/fonts/InstrumentSans-Bold.ttf'); font-weight: 600 800; font-display: swap; }
-@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono-Regular.ttf'); font-weight: 400 500; font-display: swap; }
-@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono-Bold.ttf'); font-weight: 600 800; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url('./fonts/InstrumentSans-Regular.ttf'); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url('./fonts/InstrumentSans-Bold.ttf'); font-weight: 600 800; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('./fonts/GeistMono-Regular.ttf'); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('./fonts/GeistMono-Bold.ttf'); font-weight: 600 800; font-display: swap; }
 
 :root {
   --bg: #0b0d12; --surface: #11151d; --raised: #181d28; --hover: #1d2331; --border: #252c38; --border-soft: #1b212c;

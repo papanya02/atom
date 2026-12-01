@@ -67,7 +67,7 @@ export function start() {
 
 function launch(board: ComponentInstance, code: string) {
   try {
-    worker = new Worker('/sketch-worker.js');
+    worker = new Worker('./sketch-worker.js');
   } catch (e) {
     setSim({ code: 'error', error: `Cannot start the sketch runner: ${(e as Error).message}` });
     return;
