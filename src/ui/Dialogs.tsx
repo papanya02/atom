@@ -1,3 +1,4 @@
+import { EXAMPLES } from '../core/examples';
 import React, { useEffect, useRef, useState } from 'react';
 import { LuCopy, LuDownload, LuExternalLink, LuEye, LuEyeOff, LuFilePlus2, LuPencil, LuTrash2, LuUpload } from 'react-icons/lu';
 import * as store from '../core/store';
@@ -72,6 +73,7 @@ export function Projects({ onClose }: { onClose: () => void }) {
       <div className="row">
         <button className="primary" onClick={() => create(emptyProject())}><LuFilePlus2 />New project</button>
         <button onClick={() => create(sampleProject())}>New from sample</button>
+        {EXAMPLES.map((x) => <button key={x.id} title={x.blurb} data-testid={`ex-${x.id}`} onClick={() => create(x.build())}>Example: {x.title}</button>)}
         <button onClick={() => file.current!.click()}><LuUpload />Import .atom</button>
         <button onClick={exportCurrent}><LuDownload />Export current</button>
         <input ref={file} type="file" accept=".atom,application/json" hidden data-testid="import-input" onChange={(e) => {

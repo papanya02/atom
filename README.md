@@ -22,3 +22,9 @@ Open Settings, paste a key from https://aistudio.google.com/apikey, choose a mod
 - Not done: automated test suite, hole-level wire routing UI beyond clicking holes as pins, real-device touch testing.
 
 Layout: `src/core` (model, nets, actions, store), `src/engine` (renderer, models, camera, input), `src/ui`, `src/ai`, `server/`.
+
+## Run simulation (new)
+- **Code tab**: write an Arduino-style sketch (pinMode, digitalWrite/Read, analogWrite/Read, delay, millis, Serial, Servo, oled/lcd.print). It is translated to JS and runs in a Web Worker without network access.
+- **Run**: solves the circuit (MNA with LED diodes). An LED wired straight to a pin lights without code; with no resistor it burns, turns black and smokes.
+- **Examples**: Projects dialog → "Example: …".
+- **Limits**: not firmware emulation; PWM is averaged; integer division differs from C; DC only, not SPICE. Gemini integration is untested against the live API.

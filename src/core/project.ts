@@ -28,6 +28,7 @@ export const projectSchema = z.object({
   }).strict()).max(500),
   wires: z.array(z.object({ id, from: endpoint, to: endpoint, color: colorSchema }).strict()).max(2000),
   camera: z.object({ target: vec, yaw: num, pitch: num, distance: num }).optional(),
+  code: z.string().max(30000).optional(),
 });
 
 /** Keep only known, valid property values. */

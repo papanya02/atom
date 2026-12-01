@@ -196,6 +196,13 @@ export function pinLabel(e: Endpoint, project = state.project) {
   return c && p ? `${c.label} ${p.name}` : 'unknown pin';
 }
 
+/** Code edits are saved with the project but are not part of undo history. */
+export function setCode(code: string) {
+  state = { ...state, project: { ...state.project, code, updatedAt: new Date().toISOString() }, saveStatus: 'dirty' };
+  listeners.forEach((f) => f());
+  scheduleSave();
+}
+
 export function setCamera(camera: CameraState) {
   state = { ...state, project: { ...state.project, camera } };
   if (txStart) return;

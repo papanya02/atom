@@ -3,8 +3,10 @@ import { LuCopy, LuExternalLink, LuFocus, LuRotateCw, LuTrash2, LuCable, LuTrian
 import * as store from '../core/store';
 import { getDef } from '../core/catalog';
 import { WIRE_COLORS, type ComponentInstance, type Vec3 } from '../core/types';
-import { checkCircuit, connectivity, netSummary, unusedPins, type Connectivity } from '../core/nets';
+import { connectivity, netSummary, unusedPins, type Connectivity } from '../core/nets';
+import { checkCircuit } from '../core/electrical';
 import { norm, seatedHoles } from '../core/geometry';
+import { useSim } from '../core/runtime';
 import { CommitInput, useStore, viewportRef } from './common';
 
 const swatches = (value: string, onPick: (hex: string) => void) => (
@@ -52,6 +54,7 @@ function ComponentPanel({ c, conn, onNavigate }: { c: ComponentInstance; conn: C
   const s = useStore();
   const def = getDef(c.type)!;
   const [all, setAll] = useState(false);
+  const sim = useSim();
   const wires = s.project.wires.filter((w) => w.from.component === c.id || w.to.component === c.id);
   const seated = seatedHoles(s.project, c);
   const bb = !!def.breadboardColumns;
@@ -127,7 +130,7 @@ function ComponentPanel({ c, conn, onNavigate }: { c: ComponentInstance; conn: C
                   <td><span className={`dot ${p.kind}`} title={p.kind} /></td>
                   <td className="mono">{p.name}{p.note && <small>{p.note}</small>}</td>
                   <td className={others.length ? 'linked' : 'muted'} title={others.join(', ')}>
-                    {others.length ? `${others[0]}${others.length > 1 ? ` +${others.length - 1}` : ''}` : conn.used.has(`${c.id}:${p.id}`) ? (hole ? `Hole ${hole.toUpperCase()}` : 'Used') : 'Free'}
+                    {sim.running && sim.result?.volt[`${c.id}:${p.id}`] !== undefined ? `${sim.result.volt[`${c.id}:${p.id}`].toFixed(2)} V · ` : ''}{others.length ? `${others[0]}${others.length > 1 ? ` +${others.length - 1}` : ''}` : conn.used.has(`${c.id}:${p.id}`) ? (hole ? `Hole ${hole.toUpperCase()}` : 'Used') : 'Free'}
                   </td>
                   <td><button aria-label={`Wire from ${p.name}`} title="Wire from this pin" onClick={() => { store.set({ tool: 'wire', wireStart: { component: c.id, pin: p.id }, selection: null }); onNavigate?.(); }}><LuCable /></button></td>
                 </tr>

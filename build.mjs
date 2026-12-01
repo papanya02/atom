@@ -11,20 +11,12 @@ await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 await cp('public', 'dist', { recursive: true });
 
-const options = {
-  entryPoints: { app: 'src/main.tsx', styles: 'src/ui/styles.css' },
-  bundle: true,
-  outdir: 'dist',
-  format: 'esm',
-  target: ['es2022', 'safari16'],
-  jsx: 'automatic',
-  minify: !watch,
-  sourcemap: watch,
-  legalComments: 'linked',
-  external: ['/fonts/*'],
+const common = {
+  bundle: true, outdir: 'dist', target: ['es2022', 'safari16'], minify: !watch, sourcemap: watch, logLevel: 'info',
   define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"' },
-  logLevel: 'info',
 };
+const app = { ...common, entryPoints: { app: 'src/main.tsx', styles: 'src/ui/styles.css' }, format: 'esm', jsx: 'automatic', legalComments: 'linked', external: ['/fonts/*'] };
+const worker = { ...common, entryPoints: { 'sketch-worker': 'src/core/sketch-worker.ts' }, format: 'iife' };
 
 async function serviceWorker() {
   const files = ['/', ...(await readdir('dist', { recursive: true, withFileTypes: true }))
@@ -37,9 +29,10 @@ async function serviceWorker() {
 }
 
 if (watch) {
-  const ctx = await esbuild.context({ ...options, plugins: [{ name: 'sw', setup: (b) => b.onEnd(serviceWorker) }] });
-  await ctx.watch();
+  const sw = { name: 'sw', setup: (b) => b.onEnd(serviceWorker) };
+  await (await esbuild.context({ ...app, plugins: [sw] })).watch();
+  await (await esbuild.context(worker)).watch();
 } else {
-  await esbuild.build(options);
+  await Promise.all([esbuild.build(app), esbuild.build(worker)]);
   await serviceWorker();
 }

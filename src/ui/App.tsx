@@ -5,12 +5,14 @@ import {
 } from 'react-icons/lu';
 import * as store from '../core/store';
 import * as ai from '../ai/client';
+import * as runtime from '../core/runtime';
 import type { Tool } from '../core/types';
 import { PITCH } from '../core/breadboard';
 import { Viewport, type Quality } from '../engine/viewport';
 import { addFromLibrary, DRAG_TYPE, Explorer, Library } from './Library';
 import { Inspector } from './Inspector';
 import { BottomPanel, RunControls } from './Console';
+import { CodePanel } from './CodePanel';
 import { AIPanel } from './AIPanel';
 import { exportCurrent, importFile, Projects, Settings } from './Dialogs';
 import { CommitInput, IconButton, Logo, useMedia, useStore, viewportRef } from './common';
@@ -35,10 +37,8 @@ const pref = <T,>(key: string, fallback: T): T => { try { const v = localStorage
 const keep = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* optional */ } };
 
 function toggleRun() {
-  const s = store.getState();
   ai.cancelPreview();
-  if (s.running) { store.set({ running: false, pressed: [], gpio: {} }); store.log('Preview stopped.'); }
-  else { store.set({ running: true, selection: null, wireStart: null, pressed: [], gpio: {} }); store.log('Preview running. Toggle GPIO pins and press buttons.'); }
+  runtime.toggle();
 }
 
 function useShortcuts(blocked: boolean) {
@@ -103,6 +103,7 @@ function Stage({ mobile, quality, onMenu }: { mobile: boolean; quality: Quality;
   }, []);
   useEffect(() => { viewportRef.current?.setQuality(quality); }, [quality]);
 
+  const sim = runtime.useSim();
   const selected = s.selection?.kind === 'component';
   return (
     <div className={`stage ${dropping ? 'dropping' : ''}`} ref={host}
@@ -135,8 +136,9 @@ function Stage({ mobile, quality, onMenu }: { mobile: boolean; quality: Quality;
           <IconButton icon={<LuZoomOut />} label="Zoom out" onClick={() => viewportRef.current?.zoomBy(1.33)} />
         </>}
       </div>
-      {s.preview ? <div className="banner preview">Preview of AI changes. Nothing is applied yet.<button onClick={ai.cancelPreview}>Hide preview</button></div>
-        : s.running ? <div className="banner run">Preview running<button onClick={toggleRun}>Stop</button></div>
+      {s.running && sim.warnings.length > 0 ? <div className="banner alert" role="alert">⚠ {sim.warnings[0].slice(0, 110)}<button onClick={toggleRun}>Stop</button></div>
+        : s.preview ? <div className="banner preview">Preview of AI changes. Nothing is applied yet.<button onClick={ai.cancelPreview}>Hide preview</button></div>
+        : s.running ? <div className="banner run">{sim.code === 'running' ? 'Sketch running' : 'Preview running'}<button onClick={toggleRun}>Stop</button></div>
           : s.tool === 'wire' && s.wireStart ? <div className="banner">From {store.pinLabel(s.wireStart)}. Choose the second pin.<button onClick={() => store.set({ wireStart: null })}>Cancel</button></div> : null}
       <div className="hud"><span className="hint">{s.running ? 'Press buttons in 3D or use the run controls' : HINTS[s.tool][mobile ? 1 : 0]}</span>{!mobile && <span className="mono coords" ref={status} />}</div>
     </div>
@@ -153,7 +155,7 @@ function Resizer({ side, width, setWidth }: { side: 'left' | 'right'; width: num
   );
 }
 
-type Sheet = null | 'library' | 'project' | 'inspect' | 'ai' | 'run' | 'more';
+type Sheet = null | 'library' | 'project' | 'inspect' | 'ai' | 'run' | 'more' | 'code';
 
 export function App() {
   const s = useStore();
@@ -299,7 +301,7 @@ export function App() {
                       <button className={sheet === 'library' ? 'on' : ''} onClick={() => setSheet('library')}>Library</button>
                       <button className={sheet === 'project' ? 'on' : ''} onClick={() => setSheet('project')}>In project</button>
                     </div>
-                  ) : <h2>{{ inspect: 'Inspector', run: 'Run preview', more: 'More', library: '', project: '', ai: '' }[sheet]}</h2>}
+                  ) : <h2>{{ inspect: 'Inspector', run: 'Run preview', more: 'More', code: 'Code', library: '', project: '', ai: '' }[sheet]}</h2>}
                   <IconButton icon={<LuX />} label="Close panel" onClick={() => setSheet(null)} />
                 </header>
               )}
@@ -308,10 +310,12 @@ export function App() {
                 {sheet === 'project' && <Explorer onPick={() => setSheet('inspect')} />}
                 {sheet === 'inspect' && <Inspector onNavigate={() => setSheet(null)} />}
                 {sheet === 'ai' && <AIPanel onClose={() => setSheet(null)} onSettings={openSettings} onReveal={() => setSheet(null)} />}
+                {sheet === 'code' && <div className="pad"><CodePanel compact /></div>}
                 {sheet === 'run' && (s.running ? <RunControls /> : <p className="muted pad">The preview is stopped.</p>)}
                 {sheet === 'more' && (
                   <div className="more-list">
-                    <button onClick={() => { setSheet(null); setDialog('projects'); }}><LuFolderOpen />Projects</button>
+                    <button onClick={() => { setSheet(null); setDialog('projects'); }}><LuFolderOpen />Projects and examples</button>
+                    <button onClick={() => setSheet('code')}><LuInfo />Code editor</button>
                     <button onClick={() => setSheet('inspect')}><LuInfo />Inspector and checks</button>
                     <button onClick={() => { exportCurrent(); setSheet(null); }}><LuDownload />Export .atom file</button>
                     <button onClick={() => { store.setTool('inspect'); setSheet(null); }}><LuInfo />Inspect pins</button>

@@ -1,14 +1,33 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LuChevronDown, LuChevronUp, LuTriangleAlert } from 'react-icons/lu';
+import { LuChevronDown, LuChevronUp, LuFlame, LuPlay, LuSquare, LuTrash2, LuTriangleAlert } from 'react-icons/lu';
 import * as store from '../core/store';
+import * as runtime from '../core/runtime';
 import { getDef } from '../core/catalog';
-import { checkCircuit, connectivity, netSummary, simulate } from '../core/nets';
+import { connectivity, netSummary } from '../core/nets';
+import { checkCircuit } from '../core/electrical';
 import { useAi } from '../ai/client';
+import { CodePanel } from './CodePanel';
 import { useStore } from './common';
+
+export function Serial() {
+  const sim = runtime.useSim();
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [sim.serial.length]);
+  return (
+    <div className="serial">
+      <header><b>Serial monitor</b><button aria-label="Clear serial monitor" title="Clear" onClick={runtime.clearSerial}><LuTrash2 /></button></header>
+      <div className="serial-lines" data-testid="serial">
+        {sim.serial.map((l, i) => <p key={i} className="mono">{l}</p>)}
+        {!sim.serial.length && <p className="muted">{sim.running ? 'Nothing printed yet. Use Serial.println() in your sketch.' : 'Output of Serial.print appears here while the sketch runs.'}</p>}
+        <div ref={end} />
+      </div>
+    </div>
+  );
+}
 
 export function RunControls() {
   const s = useStore();
-  const [, tick] = useState(0);
+  const sim = runtime.useSim();
   const [blink, setBlink] = useState<string[]>([]);
   useEffect(() => {
     if (!blink.length) return;
@@ -17,20 +36,23 @@ export function RunControls() {
       const next = !gpio[blink[0]];
       for (const k of blink) gpio[k] = next;
       store.set({ gpio });
-      tick((n) => n + 1);
     }, 500);
     return () => clearInterval(t);
   }, [blink]);
   const conn = useMemo(() => connectivity(s.project), [s.project.components, s.project.wires]);
-  const sim = simulate(s.project, { gpio: s.gpio, pressed: s.pressed }, conn);
   const boards = s.project.components.filter((c) => getDef(c.type)!.isBoard);
   const buttons = s.project.components.filter((c) => c.type === 'button');
-  const lit = s.project.components.filter((c) => sim.lit[c.id]);
+  const res = sim.result;
+  const lit = s.project.components.filter((c) => !sim.damaged[c.id] && Object.values(res?.brightness[c.id] ?? {}).some((b) => b > 0.02));
+  const manual = sim.code === 'none';
 
   return (
     <div className="run-controls">
-      <p className="muted">Connectivity preview. You drive the pins; no firmware runs and no voltages or currents are simulated.</p>
-      {boards.map((b) => {
+      <p className={`run-status ${sim.code}`}>
+        {sim.code === 'running' ? 'Sketch is running on the prototype.' : sim.code === 'starting' ? 'Starting sketch…' : sim.code === 'error' ? `Sketch stopped: ${sim.error}` : 'No sketch. Power and wiring are simulated; toggle pins by hand below.'}
+      </p>
+      {sim.warnings.map((w, i) => <p key={i} className="issue error"><LuFlame /><span>{w}</span></p>)}
+      {manual && boards.map((b) => {
         const wired = getDef(b.type)!.pins.filter((p) => {
           if (p.kind !== 'gpio') return false;
           const net = conn.nets.find((n) => n.id === conn.netOf.get(`${b.id}:${p.id}`));
@@ -51,7 +73,7 @@ export function RunControls() {
                 </span>
               );
             })}
-            {!wired.length && <span className="muted">No GPIO pins are connected to a part.</span>}
+            {!wired.length && <span className="muted">No GPIO pin is connected to a part.</span>}
           </div>
         );
       })}
@@ -69,16 +91,18 @@ export function RunControls() {
         </div>
       ))}
       <p className="lit-line">{lit.length ? `Active: ${lit.map((c) => c.label).join(', ')}` : 'No outputs are active.'}</p>
-      {sim.warnings.map((w, i) => <p key={i} className="issue warning"><LuTriangleAlert /><span>{w.message}</span></p>)}
+      <p className="muted">Hover a pin to read its voltage. Approximation: DC levels, PWM averaged; not a SPICE simulation.</p>
+      <Serial />
     </div>
   );
 }
 
-type Tab = 'console' | 'connections' | 'checks' | 'ai' | 'run';
+type Tab = 'console' | 'code' | 'connections' | 'checks' | 'ai' | 'run';
 
 export function BottomPanel({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
   const s = useStore();
   const ai = useAi();
+  const sim = runtime.useSim();
   const [tab, setTab] = useState<Tab>('console');
   useEffect(() => { if (s.running) { setTab('run'); setOpen(true); } else setTab((t) => (t === 'run' ? 'console' : t)); }, [s.running]);
   const conn = useMemo(() => connectivity(s.project), [s.project.components, s.project.wires]);
@@ -86,7 +110,7 @@ export function BottomPanel({ open, setOpen }: { open: boolean; setOpen: (v: boo
   const end = useRef<HTMLDivElement>(null);
   const entries = tab === 'ai' ? s.logs.filter((l) => l.level === 'ai') : s.logs;
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [entries.length, tab, open]);
-  const tabs: [Tab, string][] = [...(s.running ? [['run', 'Run preview'] as [Tab, string]] : []), ['console', 'Console'], ['connections', `Connections ${conn.nets.filter((n) => netSummary(n).length > 1).length}`], ['checks', `Checks ${issues.length}`], ['ai', 'AI status']];
+  const tabs: [Tab, string][] = [...(s.running ? [['run', sim.warnings.length ? 'Run preview !' : 'Run preview'] as [Tab, string]] : []), ['code', 'Code'], ['console', 'Console'], ['connections', `Connections ${conn.nets.filter((n) => netSummary(n).length > 1).length}`], ['checks', `Checks ${issues.length}`], ['ai', 'AI status']];
   const last = s.logs[s.logs.length - 1];
 
   return (
@@ -97,8 +121,9 @@ export function BottomPanel({ open, setOpen }: { open: boolean; setOpen: (v: boo
         <button className="toggle" aria-label={open ? 'Collapse panel' : 'Expand panel'} onClick={() => setOpen(!open)}>{open ? <LuChevronDown /> : <LuChevronUp />}</button>
       </div>
       {open && (
-        <div className="bottom-body">
+        <div className={`bottom-body ${tab === 'code' || tab === 'run' ? 'tall' : ''}`}>
           {tab === 'run' && s.running && <RunControls />}
+          {tab === 'code' && <CodePanel />}
           {tab === 'ai' && <p className="log"><time>now</time><span>Server {ai.server} · {ai.enabled ? (ai.configured ? `connected, ${ai.model}` : 'not connected') : 'disabled'} · {ai.busy ? 'working' : ai.previewing ? 'waiting for approval' : 'idle'}</span></p>}
           {(tab === 'console' || tab === 'ai') && entries.map((l) => <p key={l.id} className={`log ${l.level}`}><time>{l.time}</time><span>{l.text}</span></p>)}
           {tab === 'connections' && (
@@ -113,3 +138,5 @@ export function BottomPanel({ open, setOpen }: { open: boolean; setOpen: (v: boo
     </div>
   );
 }
+
+export { LuPlay, LuSquare, LuTriangleAlert };
